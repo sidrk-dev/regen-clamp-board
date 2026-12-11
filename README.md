@@ -2,8 +2,10 @@
 
 **Quick links:** [JLCPCB Ordering & Settings](#ordering-and-cost) · [Manufacturing Files (`jlcpcb/`)](jlcpcb/) · [Schematic PDF](docs/regen_precharge_schematic.pdf) · [Factory Assembly View](docs/regen_precharge_revF_factory.png) · [Testing the bare board](#testing-the-bare-board-before-the-hand-soldered-parts) · [Bring-up](#bring-up)
 
-**Prototype for bench evaluation.** The board has not been built or measured. KiCad ERC and DRC pass on this copy,
-and the control rail and braking figures below are design targets from calculation and simulation.
+**Prototype for bench evaluation.** JLC's assembled boards arrived in December 2026, without the hand-soldered
+parts; none has been tested yet, so nothing here has been measured. Start with
+[Testing the bare board](#testing-the-bare-board-before-the-hand-soldered-parts). KiCad ERC and DRC pass on this
+copy, and the control rail and braking figures below are design targets from calculation and simulation.
 
 **Brake capacity.** The brake can absorb at most (supply + trip) ÷ R. With one 2 Ω resistor at 36 V and a +4 V trip
 that is 20 A of current returned by the motors, net of what the other joints draw. Above that the bus keeps
