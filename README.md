@@ -1,6 +1,6 @@
 # Regen clamp + soft-start board (rev F)
 
-**Quick links:** [JLCPCB Ordering & Settings](#ordering-and-cost) · [Manufacturing Files (`jlcpcb/`)](jlcpcb/) · [Schematic PDF](docs/regen_precharge_schematic.pdf) · [Factory Assembly View](docs/regen_precharge_revF_factory.png) · [Bring-up](#bring-up)
+**Quick links:** [JLCPCB Ordering & Settings](#ordering-and-cost) · [Manufacturing Files (`jlcpcb/`)](jlcpcb/) · [Schematic PDF](docs/regen_precharge_schematic.pdf) · [Factory Assembly View](docs/regen_precharge_revF_factory.png) · [Testing the bare board](#testing-the-bare-board-before-the-hand-soldered-parts) · [Bring-up](#bring-up)
 
 **Prototype for bench evaluation.** The board has not been built or measured. KiCad ERC and DRC pass on this copy,
 and the control rail and braking figures below are design targets from calculation and simulation.
@@ -783,6 +783,135 @@ Before ordering, a person still has to:
 
 Settled since the last revision of this list, from datasheets and JLC's library, without a part in the hand: LED and
 diode orientation, MOSFET pin order, connector polarity on the board, and SW1's ON position.
+
+## Testing the bare board before the hand-soldered parts
+
+JLC's boards arrive with the 82 machine-placed parts: U1–U4, the six MOSFETs, the TVS diodes, the LEDs and all the
+small parts. The 19 hand-soldered parts are missing: J1–J7, J11, J12, C1, C2, C6, the five 470 µF capacitors, RV1
+and SW1. You can already test most of the board at a few milliamps with a bench supply and a multimeter. Nothing
+on the bare board stores much energy, so this is the safest time to find an assembly fault.
+
+The expected readings come from the repository's full-board SPICE model
+(`tools/review_tools/full_board_spice_check.py`) with the hand-soldered parts taken out. They are predictions,
+not measurements: allow a few percent for part tolerances, and up to about 1 mA more supply current than shown,
+because the model leaves out part of the ICs' own supply current.
+
+**What the missing parts change**
+
+- **No SW1:** R1 and R2 hold EN high, so the output turns on by itself once the input passes about 13.5–14 V.
+  To switch the output off, short TP8 (EN) to a GND point with a wire. This does what SW1's OFF position does.
+- **No RV1:** TP9 (TRIM) floats at one sixth of VIN, so the brake trips at about 0.108 × VIN above the supply:
+  +2.6 V at 24 V and +3.9 V at 36 V. That is close to the normal +4 V setting.
+- **No J11:** the brake is disabled and the yellow LED is lit. To enable the brake, bridge J11's two holes with a
+  bent component lead or a short wire.
+- **No output capacitors and no brake resistor:** nothing absorbs energy. These tests check the sensing, logic
+  and gate drive, not braking power.
+- **No brake resistor:** TP4 (BRK_DRAIN) floats. To read it, clip a 10 kΩ resistor between TP3 (VOUT) and TP4.
+
+**You need:** a bench supply with an adjustable current limit, a multimeter, and for steps 6 and 7 a second
+supply or a second independent channel. A scope is optional. Bring power in through the empty plated holes,
+not the small test pads:
+
+- **Input (J1's holes):** the VIN hole has 0 Ω to TP1, and the GND hole has 0 Ω to TP25.
+- **Output (J2's holes):** the VOUT hole has 0 Ω to TP3, and the GND hole has 0 Ω to TP24.
+
+Check which hole is which with the meter before connecting anything.
+
+**Set every supply's current limit to 20 mA.** The bare board draws under 12 mA. R26 (470 Ω, 0603) feeds the
+control rail and has no fuse: if a probe slips and shorts TP5 to ground, the whole supply current goes through
+it, and 20 mA keeps it from burning.
+
+1. **Look at it.** Every machine-placed part should be fitted the right way round: U1's pin-1 mark, U2–U4, the
+   diode cathode bands, the LEDs, and Q1–Q13. Check U1's 0.5 mm pins for solder bridges with a loupe.
+   If Q1–Q3 and Q7–Q9 are missing, the boards were ordered before the MOSFETs went back on JLC's line (commit
+   e091bf9). In that case VOUT stays at 0 V in steps 3–5, but steps 2, 6 and 7 still work.
+
+2. **Meter checks, unpowered.** In diode mode, the red probe goes on the first point:
+
+   | Red probe | Black probe | Expected | Checks |
+   |---|---|---|---|
+   | TP25 (GND) | TP1 (VIN) | 0.5–0.8 V | D1 |
+   | TP24 (GND) | TP3 (VOUT) | 0.5–0.8 V | D2 |
+   | TP1 (VIN) | TP2 (MID) | 0.4–0.7 V | Q1/Q7 body diodes |
+   | TP3 (VOUT) | TP2 (MID) | 0.4–0.7 V | Q2/Q8 body diodes |
+   | TP4 (BRK_DRAIN) | TP3 (VOUT) | 0.2–0.4 V | D4/D7 Schottkys |
+   | TP24 (GND) | TP4 (BRK_DRAIN) | 0.4–0.7 V | Q3/Q9 body diodes |
+
+   On the resistance range:
+
+   - TP1 to TP3 should read tens of kΩ or more, never near 0 Ω. The MOSFET pairs are back to back, so the
+     only path is through the dividers to ground.
+   - TP13 and TP21 should each read about 5 kΩ to GND: R19 and R29, in parallel through R18 and R28.
+   - TP1, TP3 and TP5 should each read well above 1 kΩ to GND. The reading may climb as the meter charges the
+     small capacitors.
+
+   A reading under 1 kΩ on any of these is a short. Find it before applying power.
+
+3. **Input only.** Connect supply A to J1's holes, set it to 0 V, then raise it in steps (5, 10, 15, 24, 36 V,
+   and 48 V if you will use a 48 V supply), checking the current at each step. Leave J11 open. Below about 13.5 V only
+   the white LED lights. Above that, VOUT follows VIN through the MOSFETs and the green and yellow LEDs light.
+   The red LED stays off. Stop if the current goes above 15 mA or anything gets warm.
+
+   | | 24 V | 36 V | 48 V |
+   |---|---|---|---|
+   | Supply current, J11 open | 5.4 mA | 7.4 mA | 9.4 mA |
+   | TP3 VOUT | 24.0 V | 36.0 V | 48.0 V |
+   | TP5 VREG | 11.5 V | 11.5 V | 11.5 V |
+   | TP6 − TP1 (DGATE − VIN), red probe on TP6 | 2–4 V | 2–4 V | 2–4 V |
+   | TP7 − TP3 (HGATE − VOUT), red probe on TP7 | 10–12.5 V | 10–12.5 V | 10–12.5 V |
+   | TP8 EN | 2.18 V | 3.27 V | 4.36 V |
+   | TP9 TRIM (floating) | 4.00 V | 6.00 V | 8.00 V |
+   | TP10 SENSE_P | 3.61 V | 5.41 V | 7.22 V |
+   | TP11 SENSE_N | 4.00 V | 6.00 V | 8.00 V |
+   | TP12 CMP_OUT | ≈ 0 V | ≈ 0 V | ≈ 0 V |
+   | TP18 OV (trips at 1.23 V) | 0.52 V | 0.77 V | 1.03 V |
+   | TP20 ILK_B (interlock on) | 0.58 V | 0.58 V | 0.58 V |
+   | TP22 PU_TH, J11 open | 6.8 V | 6.8 V | 6.8 V |
+   | J12 middle hole (BUS_ADC) | 1.27 V | 1.91 V | 2.55 V |
+
+   DGATE sits near the MOSFETs' 2–4 V threshold because almost no current flows through the ideal diode. The
+   model gives 2.85 V. It rises to VIN + 10–13 V under load. HGATE − VOUT is set by U1 and D11; the model gives
+   11.1 V. TP10 must stay below TP11, or the brake would fire.
+
+4. **Bridge J11.** Bridge J11's holes. The yellow LED goes out, TP22 and TP12 both read about 0.09 V, TP20
+   reads about 0.66 V, and the supply current rises by about 1.4 mA (8.8 mA at 36 V).
+
+5. **Switch the output off and on.** With the input at 36 V, short TP8 to a GND point with a wire. VOUT falls
+   to 0 V within a moment, because there are no output capacitors. The green LED goes out and the supply current
+   drops to about 1.3 mA (0.9 mA at 24 V, 1.8 mA at 48 V). Remove the wire: VOUT ramps back up. On a scope
+   (TP3), 10 % to 90 % takes about 0.21 s: about 50 ms to 260 ms after release at 36 V, and 59 ms to 338 ms at
+   48 V. TP7 − TP3 stays below about 13 V (D11).
+
+6. **Brake threshold, two supplies.**
+   - **Set up:** keep J11 bridged, and clip the 10 kΩ resistor between TP3 and TP4. Keep supply A on J1 at
+     24 V or 36 V. Set supply B to the same voltage with its output on and a 20 mA limit, then connect it to
+     J2's holes, with both supplies' negatives on the board's GND.
+   - **Raise supply B** in 0.1 V steps. Read VOUT − VIN directly with the meter, red probe on TP3 and black on
+     TP1. The brake turns on at the first threshold in the table: the red LED lights, TP23, TP13 and TP21 jump
+     to about 11.5 V, and TP4 drops from VOUT to about 0 V. With no resistor fitted, the brake stays on rather
+     than chopping. TP20 is already near 0 V once supply B carries the output side, because the ideal diode
+     then has nothing to conduct.
+   - **Lower supply B** slowly. The brake releases at the second threshold, and the red LED goes out about
+     0.3 s later.
+
+   | VIN | Brake on at VOUT − VIN | Brake off at VOUT − VIN |
+   |---|---|---|
+   | 24 V | +2.60 V | +0.36 V |
+   | 36 V | +3.90 V | +1.65 V |
+
+   Agreement within about ±0.15 V shows that the 0.1 % sense dividers, the comparator, the hysteresis, the
+   interlock and the gate driver are working. Once RV1 is fitted, the trip follows 0.667 × TP9 − 0.14 V instead.
+   Turn supply B down to VIN, or below, before disconnecting it. Below VIN the ideal diode conducts again, and
+   supply A feeds the output side.
+
+7. **Supply unplugged, arm back-driving.** Disconnect supply A, leaving J1 open, and raise supply B on J2 from
+   0 V to 24 V. The brake turns on once VOUT reaches about 9 V, as the control rail comes up, and stays on. TP1
+   stays at 0 V: nothing leaks back to the input connector. This is how the board protects the motors when no
+   supply is plugged in.
+
+These steps don't test the power path at amps, the soft start into the output capacitors, the ideal diode turning
+off under real reverse current, braking energy into a resistor, RV1's range, SW1, the connectors, J11's thermal
+switch, or heating. After the hand-soldered parts are fitted, run the full [Bring-up](#bring-up) from step 1.
 
 ## Bring-up
 
